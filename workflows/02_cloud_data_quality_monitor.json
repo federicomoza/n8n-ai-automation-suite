@@ -1,0 +1,183 @@
+{
+  "name": "02 - Cloud Data Quality & Fraud Monitor",
+  "nodes": [
+    {
+      "id": "node-cron-6h",
+      "name": "Schedule Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [180, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-http-kpis",
+      "name": "Fetch RetailGuard KPIs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.RETAILGUARD_API_URL}}/kpis/executive",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{$env.RETAILGUARD_API_KEY}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-code-dq-eval",
+      "name": "Evaluate DQ & Fraud Thresholds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 300],
+      "parameters": {
+        "jsCode": "const kpi = $input.first().json;\nconst dqScore = Number(kpi.dq_score_pct ?? 94.34);\nconst blocked = Number(kpi.blocked_count ?? 0);\nconst anomaly = dqScore < 95 || blocked >= 10;\nreturn [{ json: { ...kpi, dqScore, blocked, anomaly } }];"
+      }
+    },
+    {
+      "id": "node-if-anomaly",
+      "name": "IF DQ Drop or Fraud Spike",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.anomaly }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-ai-rca",
+      "name": "AI Root-Cause Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1150, 180],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.LLM_API_KEY}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize root cause & remediation for DQ/Fraud alert: ' + JSON.stringify($json) }] }) }}"
+      }
+    },
+    {
+      "id": "node-slack-incident",
+      "name": "Slack Incident Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1390, 180],
+      "parameters": {
+        "channel": "#data-ops-alerts",
+        "text": "=🚨 RetailGuard Incident: DQ={{$node['Evaluate DQ & Fraud Thresholds'].json.dqScore}}% | Blocked={{$node['Evaluate DQ & Fraud Thresholds'].json.blocked}}"
+      }
+    },
+    {
+      "id": "node-s3-audit",
+      "name": "Archive Healthy Snapshot (S3)",
+      "type": "n8n-nodes-base.awsS3",
+      "typeVersion": 1,
+      "position": [1150, 420],
+      "parameters": {
+        "operation": "upload",
+        "bucketName": "={{$env.AWS_AUDIT_BUCKET}}",
+        "fileName": "=dq_snapshots/{{$now.toISO()}}.json"
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Fetch RetailGuard KPIs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch RetailGuard KPIs": {
+      "main": [
+        [
+          {
+            "node": "Evaluate DQ & Fraud Thresholds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate DQ & Fraud Thresholds": {
+      "main": [
+        [
+          {
+            "node": "IF DQ Drop or Fraud Spike",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF DQ Drop or Fraud Spike": {
+      "main": [
+        [
+          {
+            "node": "AI Root-Cause Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Archive Healthy Snapshot (S3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Root-Cause Summary": {
+      "main": [
+        [
+          {
+            "node": "Slack Incident Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "America/Bogota",
+    "executionOrder": "v1"
+  }
+}

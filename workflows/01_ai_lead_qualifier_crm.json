@@ -1,0 +1,169 @@
+{
+  "name": "01 - AI Lead Qualifier & CRM Sync",
+  "nodes": [
+    {
+      "id": "node-webhook-lead",
+      "name": "Webhook Lead Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "node-code-normalize",
+      "name": "Normalize & Pre-Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300],
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst budget = Number(item.budget_usd || 0);\nconst companySize = Number(item.team_size || 1);\nconst baseScore = Math.min(100, Math.round((budget >= 5000 ? 45 : 15) + (companySize >= 10 ? 30 : 10) + (item.timeline === 'immediate' ? 20 : 5)));\nreturn [{ json: { ...item, baseScore, normalized_at: new Date().toISOString() } }];"
+      }
+    },
+    {
+      "id": "node-ai-classify",
+      "name": "AI Lead Classifier (LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [660, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.LLM_API_KEY}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'system', content: 'Classify lead as Hot, Warm, or Cold and draft a short Spanish/English reply.' }, { role: 'user', content: JSON.stringify($json) }] }) }}"
+      }
+    },
+    {
+      "id": "node-if-hot",
+      "name": "IF Score >= 75 (Hot Lead)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $node['Normalize & Pre-Score'].json.baseScore }}",
+              "operation": "largerEqual",
+              "value2": 75
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-slack-hot",
+      "name": "Slack Sales Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1160, 180],
+      "parameters": {
+        "channel": "#sales-hot-leads",
+        "text": "=🔥 Hot Lead: {{$node['Webhook Lead Intake'].json.company}} (Score: {{$node['Normalize & Pre-Score'].json.baseScore}})"
+      }
+    },
+    {
+      "id": "node-postgres-crm",
+      "name": "Postgres CRM Upsert",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1400, 180],
+      "parameters": {
+        "operation": "upsert",
+        "table": "crm_leads"
+      }
+    },
+    {
+      "id": "node-nurture-email",
+      "name": "Send Nurture Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1160, 420],
+      "parameters": {
+        "subject": "Gracias por contactarnos — Recursos Cloud & IA",
+        "toEmail": "={{ $node['Webhook Lead Intake'].json.email }}"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Lead Intake": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Pre-Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Pre-Score": {
+      "main": [
+        [
+          {
+            "node": "AI Lead Classifier (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Classifier (LLM)": {
+      "main": [
+        [
+          {
+            "node": "IF Score >= 75 (Hot Lead)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Score >= 75 (Hot Lead)": {
+      "main": [
+        [
+          {
+            "node": "Slack Sales Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Nurture Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Sales Alert": {
+      "main": [
+        [
+          {
+            "node": "Postgres CRM Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "America/Bogota",
+    "executionOrder": "v1"
+  }
+}

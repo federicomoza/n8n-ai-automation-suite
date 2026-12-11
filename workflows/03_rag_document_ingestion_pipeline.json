@@ -1,0 +1,137 @@
+{
+  "name": "03 - RAG Document Ingestion Pipeline",
+  "nodes": [
+    {
+      "id": "node-webhook-doc",
+      "name": "Webhook Document Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rag-ingest",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "node-code-chunk",
+      "name": "Clean & Chunk Markdown",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [430, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json;\nconst text = String(body.content || '').trim();\nconst source = String(body.source || 'knowledge_doc.md');\nconst chunks = text.split(/\\n\\s*\\n/).filter(Boolean);\nreturn [{ json: { source, content: text, chunk_estimate: chunks.length } }];"
+      }
+    },
+    {
+      "id": "node-http-rag-ingest",
+      "name": "POST to FastAPI RAG /ingest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [680, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.RAG_API_URL}}/ingest",
+        "sendBody": true,
+        "jsonBody": "={{ JSON.stringify({ source: $json.source, content: $json.content }) }}"
+      }
+    },
+    {
+      "id": "node-if-indexed",
+      "name": "IF Chunks Added > 0",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [930, 300],
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.chunks_added }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-notify-ok",
+      "name": "Slack Knowledge Synced",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1180, 180],
+      "parameters": {
+        "channel": "#ai-knowledge-ops",
+        "text": "=📚 Indexed {{$json.chunks_added}} chunks from {{$json.source}} (Total: {{$json.total_chunks}})"
+      }
+    },
+    {
+      "id": "node-notify-skip",
+      "name": "Log Empty Document Warning",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1180, 420],
+      "parameters": {
+        "jsCode": "return [{ json: { status: 'SKIPPED_EMPTY', source: $json.source } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Document Trigger": {
+      "main": [
+        [
+          {
+            "node": "Clean & Chunk Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean & Chunk Markdown": {
+      "main": [
+        [
+          {
+            "node": "POST to FastAPI RAG /ingest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST to FastAPI RAG /ingest": {
+      "main": [
+        [
+          {
+            "node": "IF Chunks Added > 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Chunks Added > 0": {
+      "main": [
+        [
+          {
+            "node": "Slack Knowledge Synced",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Empty Document Warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "America/Bogota",
+    "executionOrder": "v1"
+  }
+}
