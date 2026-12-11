@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>n8n AI &amp; Data Automation Suite — Live Workflow Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="n8n-badge">n8n</span>
+        <div>
+          <h1>n8n AI &amp; Data Automation Suite</h1>
+          <p data-i18n="subtitle">Simulador interactivo de flujos n8n con IA, Webhooks, PostgreSQL y AWS</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="langBtn" class="btn-outline" type="button">ES / EN</button>
+        <a href="https://github.com/federicomoza/n8n-ai-automation-suite" target="_blank" rel="noopener noreferrer" class="btn-outline">GitHub</a>
+        <a href="https://federicomoza.github.io" class="btn-primary" data-i18n="portfolio">Portafolio</a>
+      </div>
+    </div>
+
+    <div class="container wf-bar">
+      <button class="wf-tab active" data-wf="lead" type="button">01 · AI Lead Qualifier &amp; CRM</button>
+      <button class="wf-tab" data-wf="dq" type="button">02 · Cloud DQ &amp; Fraud Monitor</button>
+      <button class="wf-tab" data-wf="rag" type="button">03 · RAG Document Ingestion</button>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Left: Trigger Payload + Execution Controls -->
+    <section class="panel control-panel">
+      <div class="panel-head">
+        <h2 data-i18n="triggerTitle">Trigger Payload &amp; Escenarios</h2>
+        <button id="downloadJsonBtn" class="btn-outline btn-sm" type="button" data-i18n="downloadJson">⬇ Descargar .json</button>
+      </div>
+      <p class="muted" id="wfDesc"></p>
+
+      <div class="presets-row" id="presetRow"></div>
+
+      <label class="lbl" for="payloadEditor" data-i18n="payloadLbl">JSON de Entrada (Editable)</label>
+      <textarea id="payloadEditor" class="payload-box" spellcheck="false"></textarea>
+
+      <div class="run-row">
+        <button id="runWorkflowBtn" class="btn-coral" type="button" data-i18n="runBtn">▶ Execute Workflow</button>
+        <span id="execStatus" class="status-pill">READY</span>
+      </div>
+    </section>
+
+    <!-- Right: Visual Node Canvas + Inspector -->
+    <section class="right-col">
+      <div class="panel canvas-panel">
+        <div class="panel-head">
+          <h2 id="canvasTitle">Workflow Canvas</h2>
+          <span class="mono-muted" id="execSummary">0 ms · 0 nodes</span>
+        </div>
+        <div id="nodeCanvas" class="node-canvas"></div>
+      </div>
+
+      <div class="panel inspector-panel">
+        <div class="panel-head">
+          <h2 data-i18n="inspectorTitle">Inspector de Nodo (Input → Output JSON)</h2>
+          <span class="mono-muted" id="inspectedNodeName">—</span>
+        </div>
+        <pre id="nodeInspector" class="code-box"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
